@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -137,13 +140,26 @@ fun DetailView(
     d: DetailData, buttons: List<DetailButton>, modifier: Modifier = Modifier,
     seasons: List<String> = emptyList(), season: Int = 0, onSeason: (Int) -> Unit = {}, onSeasonLong: (Int) -> Unit = {},
     episodes: List<EpCard> = emptyList(), onEpFocus: (EpCard?) -> Unit = {}, onEp: (EpCard) -> Unit = {}, onEpLong: (EpCard) -> Unit = {},
-    playFocus: SafeFocus? = null, epFocusKey: String? = null, epFocus: SafeFocus? = null, rowState: LazyListState = rememberLazyListState(),
+    playFocus: SafeFocus? = null, epFocusKey: String? = null, rowState: LazyListState = rememberLazyListState(),
     onBack: () -> Unit = {}, watched: DetailButton? = null,
 ) {
     // a phone: the touch layout (PhoneDetail.kt); [onBack] and [watched] are only used there
     if (LocalIsPhone.current) {
         PhoneDetailView(d, buttons, onBack, modifier, watched, seasons, season, onSeason, onSeasonLong, episodes, onEp, onEpLong)
         return
+    }
+    // Up and Down go by the page's order, never to whatever lies nearest: the season tabs are at the left edge, so from
+    // a later episode Up passed them by (and from the first ones it could land on, and so open, another season).
+    val showTabs = seasons.size > 1 || (seasons.size == 1 && episodes.isNotEmpty())
+    val tabFocus = remember { SafeFocus() }
+    val firstEp = remember { SafeFocus() }
+    var rowSeason by remember { mutableIntStateOf(season) }      // the season whose episodes were last entered
+    // another season starts at its beginning (or where its episode to play is), not where the last one was scrolled to
+    var shownEps by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(episodes.firstOrNull()?.key) {
+        val first = episodes.firstOrNull()?.key ?: return@LaunchedEffect
+        if (shownEps != null && shownEps != first) rowState.scrollToItem(episodes.indexOfFirst { it.key == epFocusKey }.coerceAtLeast(0))
+        shownEps = first
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 150.dp, bottom = 120.dp).testTag("detail")) {
         Column(Modifier.padding(start = O5Space.Side).widthIn(max = 1150.dp)) {
@@ -169,7 +185,11 @@ fun DetailView(
             Row(
                 Modifier.padding(top = 30.dp).focusProperties {
                     enter = { playFocus?.target() ?: FocusRequester.Default }
-                    exit = { dir -> if (dir == FocusDirection.Left || dir == FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default }
+                    exit = { dir -> when {
+                        dir == FocusDirection.Left || dir == FocusDirection.Right -> FocusRequester.Cancel
+                        dir == FocusDirection.Down && showTabs -> tabFocus.target()
+                        else -> FocusRequester.Default
+                    } }
                 }.focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -183,14 +203,29 @@ fun DetailView(
             d.note?.takeIf { it.isNotEmpty() }?.let { Text(it, style = O5Type.Body.copy(fontSize = 20.sp), color = O5.MetaText, maxLines = 2, modifier = Modifier.padding(top = 8.dp)) }
         }
         if (seasons.isNotEmpty() || episodes.isNotEmpty()) {
-            if (seasons.size > 1 || (seasons.size == 1 && episodes.isNotEmpty())) SeasonTabs(seasons, season, onSeason, onSeasonLong, Modifier.padding(start = O5Space.Side, top = 44.dp))
-            O5Row(null, Modifier.padding(top = 30.dp - FocusRoom).onFocusChanged { if (!it.hasFocus) onEpFocus(null) }, gap = 26.dp, state = rowState) {
-                items(episodes.size, key = { episodes[it].key }) { i ->
-                    val e = episodes[i]
-                    LandscapeCard(
-                        e.image, CardInfo(e.title, e.meta, watched = e.watched, progress = e.progress), width = CardSize.EpisodeW, height = CardSize.EpisodeH,
-                        focus = if (e.key == epFocusKey) epFocus else null, onFocus = { onEpFocus(e) }, onLongClick = { onEpLong(e) },
-                    ) { onEp(e) }
+            if (showTabs) SeasonTabs(seasons, season, onSeason, onSeasonLong, tabFocus, Modifier.padding(top = 44.dp - TabRoom).focusProperties {
+                exit = { dir -> when (dir) {
+                    FocusDirection.Up -> playFocus?.target() ?: FocusRequester.Default
+                    FocusDirection.Left, FocusDirection.Right -> FocusRequester.Cancel
+                    // a newly chosen season: its first episode; else the row gives back the card last focused
+                    FocusDirection.Down -> if (rowSeason != season) { rowSeason = season; firstEp.target() } else FocusRequester.Default
+                    else -> FocusRequester.Default
+                } }
+            }.focusGroup())
+            // a row of its own per season: the row remembers the card last focused, and going back into it after the season
+            // changed threw (Compose released the remembered card twice), so Down did nothing
+            androidx.compose.runtime.key(episodes.firstOrNull()?.key) {
+                O5Row(null, Modifier.onFocusChanged { if (it.hasFocus) rowSeason = season else onEpFocus(null) }
+                    .focusProperties { exit = { dir -> if (dir == FocusDirection.Up && showTabs) tabFocus.target() else FocusRequester.Default } }.focusGroup(),
+                    gap = 26.dp, state = rowState) {
+                    val entry = episodes.indexOfFirst { it.key == epFocusKey }.coerceAtLeast(0)
+                    items(episodes.size, key = { episodes[it].key }) { i ->
+                        val e = episodes[i]
+                        LandscapeCard(
+                            e.image, CardInfo(e.title, e.meta, watched = e.watched, progress = e.progress), Modifier.testTag("ep-${e.key}"), width = CardSize.EpisodeW, height = CardSize.EpisodeH,
+                            focus = if (i == entry) firstEp else null, onFocus = { onEpFocus(e) }, onLongClick = { onEpLong(e) },
+                        ) { onEp(e) }
+                    }
                 }
             }
         } else if (d.cast != null || d.director != null) {
@@ -214,18 +249,33 @@ private fun MutedButton(text: String, icon: ImageVector?, focus: SafeFocus?) {
     }
 }
 
-/** Season tabs (26 px / 700, 44 px apart; the selected one white with a 4 px accent underline). Focus selects. */
+/** Room above and below the season tabs: the focus outline draws outside a tab and a lazy row clips to its bounds. */
+private val TabRoom = 14.dp
+
+/**
+ * Season tabs (26 px / 700; the selected one white with a 4 px accent underline), scrolling when a show has more than
+ * fit. Focus selects; [focus] is the selected tab, where the page's other rows lead to.
+ */
 @Composable
-private fun SeasonTabs(seasons: List<String>, selected: Int, onSelect: (Int) -> Unit, onLong: (Int) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-        seasons.forEachIndexed { i, s ->
+private fun SeasonTabs(seasons: List<String>, selected: Int, onSelect: (Int) -> Unit, onLong: (Int) -> Unit, focus: SafeFocus, modifier: Modifier = Modifier) {
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = (selected - 1).coerceAtLeast(0))
+    // the selected tab stays in view, so it can always take focus (a tab scrolled away does not exist)
+    LaunchedEffect(selected, seasons.size) {
+        val l = state.layoutInfo; val v = l.visibleItemsInfo.firstOrNull { it.index == selected }
+        if (v == null || v.offset < l.viewportStartOffset || v.offset + v.size > l.viewportEndOffset) state.scrollToItem((selected - 1).coerceAtLeast(0))
+    }
+    LazyRow(
+        modifier.fillMaxWidth(), state = state, horizontalArrangement = Arrangement.spacedBy(28.dp),
+        contentPadding = PaddingValues(start = O5Space.Side, end = O5Space.Side, top = TabRoom, bottom = TabRoom),
+    ) {
+        items(seasons.size) { i ->
             val on = i == selected
             Column(
-                Modifier.o5Focus(O5Shape.Button, 10.dp, scaleTo = 1.04f, onFocus = { onSelect(i) }, onLongClick = { onLong(i) }) { onSelect(i) }
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                Modifier.o5Focus(O5Shape.Button, 10.dp, focus = if (on) focus else null, scaleTo = 1.04f, onFocus = { onSelect(i) }, onLongClick = { onLong(i) }) { onSelect(i) }
+                    .testTag("season-$i").padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(s, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else Color(0x80FFFFFF), maxLines = 1)
+                Text(seasons[i], fontSize = 26.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else Color(0x80FFFFFF), maxLines = 1)
                 Box(Modifier.padding(top = 8.dp).height(4.dp).width(if (on) 48.dp else 0.dp).background(O5.Accent, O5Shape.Pill))
             }
         }
@@ -400,7 +450,6 @@ private fun IptvDetail(m: AppModel, item: VodItem, known: Title?) {
         else { m.markWatched(item.key, !filmWatched); m.toast(if (filmWatched) "Marked as unwatched" else "Marked as watched"); tick++ }
     }
     val playFocus = remember { SafeFocus() }
-    val epFocus = remember { SafeFocus() }
     val rowState = rememberLazyListState()
     LaunchedEffect(item.key, info != null) { repeat(10) { delay(100); if (playFocus.request()) return@LaunchedEffect } }
     LaunchedEffect(season, target?.id) {
@@ -416,7 +465,7 @@ private fun IptvDetail(m: AppModel, item: VodItem, known: Title?) {
             episodes = epCards, onEpFocus = { c -> focusedEp = c?.let { x -> eps.firstOrNull { it.id == x.key } } },
             onEp = { c -> eps.firstOrNull { it.id == c.key }?.let { m.playEpisode(item, it) } },
             onEpLong = { c -> eps.firstOrNull { it.id == c.key }?.let { epMenu(it) } },
-            playFocus = playFocus, epFocusKey = target?.id, epFocus = epFocus, rowState = rowState,
+            playFocus = playFocus, epFocusKey = target?.id, rowState = rowState,
             onBack = { m.screen = Screen.LIST }, watched = watchedButton,
         )
     }

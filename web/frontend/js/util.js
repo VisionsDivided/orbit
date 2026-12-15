@@ -72,6 +72,17 @@ export function spatialMove(root, key) {
   return true;
 }
 
+/** A show's page: Up from any episode and Down from any button go to the chosen season's tab. The tabs are at the left
+ *  edge, so from a later episode [spatialMove] went past them. Returns true when it moved. */
+export function seasonMove(root, key) {
+  const ae = document.activeElement;
+  if (!ae || !root.contains(ae) || !((key === 'ArrowUp' && ae.closest('.eps5')) || (key === 'ArrowDown' && ae.closest('.btns')))) return false;
+  const tab = root.querySelector('.tabs5 .tab.on');
+  if (!tab || tab.offsetParent === null) return false;
+  tab.focus({ preventScroll: false }); tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  return true;
+}
+
 /** Item menu on right-click and on a long press (touch); the click after a long press is
  *  swallowed so the item does not also open. */
 export function onItemMenu(el, fn) {

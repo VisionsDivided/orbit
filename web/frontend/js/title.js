@@ -5,7 +5,7 @@
 // same origin, no media-server token in the page); the position goes back to Plex / Jellyfin.
 
 import { api, toggleMyList, inMyList } from './api.js';
-import { h, toast, spatialMove, menu, fmtDur } from './util.js';
+import { h, toast, spatialMove, seasonMove, menu, fmtDur } from './util.js';
 import { heroEl, btn5, metaFor, srcBadge, emptyState, cachedTitle, legend, colorKey, fmtLeft, listEntry, landCard } from './ui5.js';
 import { setScene, plainScene } from './backdrop.js';
 import { sceneOf } from './feed.js';
@@ -28,7 +28,7 @@ export function titleScreen(main, nav, key) {
   const keys = [{ color: 'red', label: 'My list', action: () => toggle() }];
   const keyHandler = {
     onKey(e) {
-      if (e.key.startsWith('Arrow')) { if (!spatialMove(scr, e.key) && (e.key === 'ArrowUp' || e.key === 'ArrowLeft')) nav.focusActive(); return true; }
+      if (e.key.startsWith('Arrow')) { if (!seasonMove(scr, e.key) && !spatialMove(scr, e.key) && (e.key === 'ArrowUp' || e.key === 'ArrowLeft')) nav.focusActive(); return true; }
       if (e.key === 'Enter' && document.activeElement && scr.contains(document.activeElement)) { document.activeElement.click(); return true; }
       if (colorKey(e, keys)) return true;
       if (e.key === 'Escape' || e.key === 'Backspace') { history.back(); return true; }
