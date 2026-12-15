@@ -208,12 +208,9 @@ private fun PickerBackground(posters: List<String>) {
 /** Up to 24 posters of the stored catalogue for the wall, leaving out locked categories. */
 private fun wallPosters(m: AppModel): List<String> = try {
     io.github.kmmarin.tvbro.data.SearchStore.use(m.getApplication<android.app.Application>()) { db ->
-        val out = ArrayList<String>()
-        db.query("SELECT img,cat FROM item WHERE kind IN (1,2) AND img IS NOT NULL AND img != '' ORDER BY CAST(xid AS INTEGER) DESC LIMIT 80", emptyArray()) { r ->
-            val cat = r.str(1) ?: ""
-            if (cat !in m.prefs.locked || cat in m.unlocked) r.str(0)?.let { out += it }
-        }
-        out.distinct().take(24)
+        (db.recent(io.github.kmmarin.tvbro.data.SearchIndex.MOVIE, 80) + db.recent(io.github.kmmarin.tvbro.data.SearchIndex.SERIES, 80))
+            .filter { !it.poster.isNullOrEmpty() && (it.category !in m.prefs.locked || it.category in m.unlocked) }
+            .sortedByDescending { it.id.toLongOrNull() ?: 0L }.mapNotNull { it.poster }.distinct().take(24)
     } ?: emptyList()
 } catch (e: Exception) { emptyList() }
 

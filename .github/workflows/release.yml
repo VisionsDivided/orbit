@@ -48,6 +48,11 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+      # the app ships the Rust core (core/): cargo builds libtvbro_ffi.so for three ABIs with the SDK's NDK
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.3.13750724" > /dev/null
       - name: Keystore from secrets
         env:
           KS: ${{ secrets.TVBRO_KEYSTORE_BASE64 }}
@@ -67,7 +72,8 @@ jobs:
       - name: Verify signature and collect
         run: |
           v=${{ needs.check.outputs.version }}
-          apk=app/build/outputs/apk/release/app-release.apk
+          out=app/build/outputs/apk/release
+          apk=$out/app-release.apk
           "$ANDROID_HOME"/build-tools/34.0.0/apksigner verify --print-certs "$apk"
           mkdir -p dist && cp "$apk" "dist/tvbro-$v.apk" && cp "$apk" dist/tvbro.apk
           rm -f "$RUNNER_TEMP/tvbro-release.jks"

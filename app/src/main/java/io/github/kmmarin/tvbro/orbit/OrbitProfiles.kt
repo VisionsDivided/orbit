@@ -8,12 +8,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import io.github.kmmarin.tvbro.data.StartCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -54,7 +56,7 @@ enum class PickerStyle(val label: String) { ORBIT("Orbit"), CLASSIC("Classic") }
  * The picker style and "ask at start" are settings of this TV (plain preferences; no names are stored, only how many
  * profiles there were, to decide at start without waiting for the server).
  */
-class OrbitProfiles(app: Application, private val scope: CoroutineScope, private val orbit: OrbitModel, private val api: OrbitApi = OrbitApi()) {
+class OrbitProfiles(private val app: Application, private val scope: CoroutineScope, private val orbit: OrbitModel, private val api: OrbitApi = OrbitApi()) {
     private val prefs = app.getSharedPreferences("orbit_ui", Context.MODE_PRIVATE)
 
     var list by mutableStateOf<List<OrbitProfile>>(emptyList()); private set
@@ -79,24 +81,42 @@ class OrbitProfiles(app: Application, private val scope: CoroutineScope, private
         scope.launch {
             snapshotFlow { orbit.loaded }.filter { it }.first()
             if (orbit.link == null) { if (atStart) close(); return@launch }
-            refresh()
-            if (atStart && list.size < 2) close()    // one profile, or the server is not reachable: nothing to ask
+            if (atStart) restore()
+            val ok = refresh()
+            if (atStart && (!ok || list.size < 2)) close()    // one profile, or the server is not reachable: nothing to ask
         }
         // unlinked while open: nothing to choose from
         scope.launch { snapshotFlow { orbit.link }.collect { if (it == null && orbit.loaded) { list = emptyList(); currentId = null; if (showing) close() } } }
     }
 
-    /** Reloads the profiles from the server (GET /v1/me). */
-    suspend fun refresh() {
+    /** The profiles as they were last time (the picker at start does not wait for the server). */
+    private suspend fun restore() {
         val l = orbit.link ?: return
+        val me = withContext(Dispatchers.IO) {
+            StartCache.read(app, StartCache.PROFILES, StartCache.owner(l))?.let { try { Json.parseToJsonElement(it) as? JsonObject } catch (e: Exception) { null } }
+        } ?: return
+        list = parseProfiles(me); currentId = idOf(me)
+    }
+
+    private fun idOf(me: JsonObject) = ((me["profile"] as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull
+
+    /** Reloads the profiles from the server (GET /v1/me); false when that failed. */
+    suspend fun refresh(): Boolean {
+        val l = orbit.link ?: return false
         try {
             val me = withContext(Dispatchers.IO) { api.getJson(l, "/v1/me") }
+            if (orbit.link?.profile != l.profile) return true // switched while this was on its way: an old answer
             list = parseProfiles(me)
-            currentId = ((me["profile"] as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull
+            currentId = idOf(me)
+            // (only the names are kept, not the session part of the answer)
+            val keep = JsonObject(me.filterKeys { it == "profiles" || it == "profile" }).toString()
+            withContext(Dispatchers.IO) { StartCache.write(app, StartCache.PROFILES, StartCache.owner(l), keep) }
             prefs.edit().putInt("lastCount", list.size).apply()
             message = ""
+            return true
         } catch (e: Exception) {
             message = "The home server cannot be reached (${e.javaClass.simpleName})"
+            return false
         }
     }
 

@@ -265,6 +265,7 @@ class OrbitModel(private val app: Application, private val scope: CoroutineScope
         }
         syncLock.withLock {                       // after any sync still running, so nothing it fetched comes back
             cached = null; legacy = false
+            io.github.kmmarin.tvbro.data.StartCache.clear(app)
             val h = host
             withContext(Dispatchers.Main) {
                 try { OrbitUnlink.wipe(object : OrbitUnlink.Steps {

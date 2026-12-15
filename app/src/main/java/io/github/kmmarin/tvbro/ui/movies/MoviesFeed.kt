@@ -259,28 +259,12 @@ class MoviesFeed(private val m: AppModel, private val api: CatalogApi = CatalogA
 
     /** Newest titles of the stored catalogue: the provider's highest ids (the catalogue stores no "added" date). */
     private fun recentlyAdded(kind: Int, limit: Int = 30): List<VodItem> = try {
-        SearchStore.use(m.getApplication<android.app.Application>()) { db ->
-            val out = ArrayList<VodItem>()
-            db.query("SELECT k,src,xid,name,img,cat,rating,ext FROM item WHERE kind=? ORDER BY CAST(xid AS INTEGER) DESC LIMIT $limit", arrayOf(kind.toString())) { r ->
-                out += VodItem(r.str(0) ?: "", r.str(1) ?: "", if (kind == SearchIndex.SERIES) "series" else "movie", r.str(2) ?: "", r.str(3) ?: "",
-                    r.str(4), r.str(5) ?: "", r.str(6), r.str(7) ?: "")
-            }
-            out.filter { it.key.isNotEmpty() }
-        } ?: emptyList()
+        SearchStore.use(m.getApplication<android.app.Application>()) { it.recent(kind, limit) }?.filter { it.key.isNotEmpty() } ?: emptyList()
     } catch (e: Exception) { emptyList() }
 
     /** The TV's own entry for an IPTV title (real category for the parental lock, and the file type), or null. */
     suspend fun resolveLocal(key: String): VodItem? = withContext(Dispatchers.IO) {
-        try {
-            SearchStore.use(m.getApplication<android.app.Application>()) { db ->
-                var v: VodItem? = null
-                db.query("SELECT k,src,xid,name,img,cat,rating,ext,kind FROM item WHERE k=? LIMIT 1", arrayOf(key)) { r ->
-                    v = VodItem(r.str(0) ?: "", r.str(1) ?: "", if (r.long(8).toInt() == SearchIndex.SERIES) "series" else "movie", r.str(2) ?: "",
-                        r.str(3) ?: "", r.str(4), r.str(5) ?: "", r.str(6), r.str(7) ?: "")
-                }
-                v
-            }
-        } catch (e: Exception) { null }
+        try { SearchStore.use(m.getApplication<android.app.Application>()) { it.item(key) } } catch (e: Exception) { null }
     }
 
     // ---------------------------------------------------------------- Browse (catalog)
@@ -323,15 +307,8 @@ class MoviesFeed(private val m: AppModel, private val api: CatalogApi = CatalogA
     private suspend fun localCategories(shows: Boolean): List<Coll> = withContext(Dispatchers.IO) {
         val kind = if (shows) SearchIndex.SERIES else SearchIndex.MOVIE
         val fromDb = try {
-            SearchStore.use(m.getApplication<android.app.Application>()) { db ->
-                val out = ArrayList<Coll>()
-                db.query("SELECT cat, COUNT(*), (SELECT img FROM item j WHERE j.kind=i.kind AND j.cat=i.cat AND j.img IS NOT NULL AND j.img<>'' ORDER BY j.id LIMIT 1) " +
-                    "FROM item i WHERE kind=? GROUP BY cat ORDER BY MIN(id)", arrayOf(kind.toString())) { r ->
-                    val c = r.str(0) ?: return@query
-                    out += Coll("cat:$c", c, r.long(1).toInt(), r.str(2), null, null, "iptv", category = c)
-                }
-                out
-            }
+            SearchStore.use(m.getApplication<android.app.Application>()) { it.categoryInfo(kind) }
+                ?.map { c -> Coll("cat:${c.name}", c.name, c.count, c.img, null, null, "iptv", category = c.name) }
         } catch (e: Exception) { null }
         fromDb?.takeIf { it.isNotEmpty() } ?: m.vodCatNames.map { Coll("cat:$it", it, 0, null, null, null, "iptv", category = it) }
     }

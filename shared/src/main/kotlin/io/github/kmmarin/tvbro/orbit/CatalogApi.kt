@@ -65,7 +65,9 @@ data class CatalogCollection(val id: String, val name: String, val count: Int, v
  */
 class CatalogApi(private val api: OrbitApi = OrbitApi()) {
     /** `GET /v1/catalog/home`: hero and rows (continue, mylist, recent, released, genre:<x>, unwatched). */
-    fun home(link: OrbitLink): CatalogFeed = feed(api.getJson(link, "/v1/catalog/home"), link.server)
+    fun home(link: OrbitLink): CatalogFeed = feed(homeJson(link), link.server)
+    /** [home]'s answer as sent, to keep for the next start ([feed] reads it). */
+    fun homeJson(link: OrbitLink): JsonObject = api.getJson(link, "/v1/catalog/home")
 
     /** [kind] "movies" or "shows". */
     fun recommended(link: OrbitLink, kind: String): CatalogFeed = feed(api.getJson(link, "/v1/catalog/$kind/recommended"), link.server)
