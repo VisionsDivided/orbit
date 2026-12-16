@@ -3,7 +3,7 @@
 // playback. (The Movies / Shows screens themselves are section.js.)
 
 import { api, inMyList, toggleMyList, getResume, clearResume, setResume, isWatched } from './api.js';
-import { h, toast, fmtDur, spatialMove, menu, onItemMenu } from './util.js';
+import { h, toast, fmtDur, spatialMove, seasonMove, menu, onItemMenu } from './util.js';
 import { heroLayer, btn5, srcBadge, ic, landCard, legend, colorKey, emptyState, skHero, skRow, ratingText } from './ui5.js';
 import { setScene, plainScene } from './backdrop.js';
 import { openPlayer, playerReplace } from './player.js';
@@ -236,7 +236,7 @@ export function vodDetail(main, kind, id, nav) {
   }
   return {
     onKey(e) {
-      if (e.key.startsWith('Arrow')) { if (!spatialMove(scr, e.key) && (e.key === 'ArrowUp' || e.key === 'ArrowLeft')) nav.focusActive(); return true; }
+      if (e.key.startsWith('Arrow')) { if (!seasonMove(scr, e.key) && !spatialMove(scr, e.key) && (e.key === 'ArrowUp' || e.key === 'ArrowLeft')) nav.focusActive(); return true; }
       if (e.key === 'Enter' && document.activeElement && scr.contains(document.activeElement)) { document.activeElement.click(); return true; }
       if ((e.key === 'm' || e.key === 'M' || e.key === 'ContextMenu') && document.activeElement && document.activeElement.classList.contains('has-menu')) {
         document.activeElement.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); return true; }
