@@ -12,7 +12,7 @@ import java.io.File
 import java.security.MessageDigest
 
 /**
- * The home server's last answers for what the app opens with (the Home page, the profile list), so a start shows them
+ * The home server's last answers for what the app opens with (Home, Movies and Shows, the profile list), so a start shows them
  * at once and the fresh answer replaces them when it arrives. Each belongs to one server, account and profile
  * ([owner]) and is never shown to another; all are removed when the TV is unlinked. Sealed like the cache files
  * ([Sealed] under [CacheKey]): they say what the household watches. Call off the main thread.
@@ -20,6 +20,8 @@ import java.security.MessageDigest
 object StartCache {
     const val HOME = "home"
     const val PROFILES = "profiles"
+    const val MOVIES = "movies"
+    const val SHOWS = "shows"
     private const val MAX = 4_000_000L
     private fun file(dir: File, name: String) = File(dir, "start-$name.bin")
 
@@ -57,6 +59,6 @@ object StartCache {
     }
 
     @Synchronized internal fun clear(dir: File) {
-        for (n in listOf(HOME, PROFILES)) { file(dir, n).delete(); File(dir, "start-$n.tmp").delete() }
+        for (n in listOf(HOME, PROFILES, MOVIES, SHOWS)) { file(dir, n).delete(); File(dir, "start-$n.tmp").delete() }
     }
 }

@@ -70,7 +70,9 @@ class CatalogApi(private val api: OrbitApi = OrbitApi()) {
     fun homeJson(link: OrbitLink): JsonObject = api.getJson(link, "/v1/catalog/home")
 
     /** [kind] "movies" or "shows". */
-    fun recommended(link: OrbitLink, kind: String): CatalogFeed = feed(api.getJson(link, "/v1/catalog/$kind/recommended"), link.server)
+    fun recommended(link: OrbitLink, kind: String): CatalogFeed = feed(recommendedJson(link, kind), link.server)
+    /** [recommended]'s answer as sent, to keep for the next start ([feed] reads it). */
+    fun recommendedJson(link: OrbitLink, kind: String): JsonObject = api.getJson(link, "/v1/catalog/$kind/recommended")
 
     /** [source] all | local | iptv | plex | jellyfin; [sort] added | released | title | rating; [limit] 1..200. */
     fun browse(link: OrbitLink, kind: String, source: String = "all", genre: String = "", sort: String = "added", offset: Int = 0, limit: Int = 60): CatalogPage {

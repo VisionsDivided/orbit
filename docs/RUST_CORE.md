@@ -3,7 +3,8 @@
 > **Orbit:** taken from tvBro 0.3.4. Differences: the URL guard row stays on Kotlin by default (it makes nothing
 > faster and refuses provider ports below 1024), one universal APK is built (no ABI splits), and the search core has
 > three more reads for Orbit's Home, Movies and profile screens (`recent`, `item`, `category_info`). The device
-> measurements below are tvBro's, on a Fire TV Stick 4K; none have been made with Orbit yet.
+> measurements below are tvBro's, on a Fire TV Stick 4K; Orbit's are in
+> [PERFORMANCE.md](PERFORMANCE.md).
 
 > **Status (2026-11-13): phase 2, step 3 done.** The search index (row 7) is on the core; every row has a shadow
 > mode; a shadow run on the Fire TV Stick 4K (real Xtream provider, 15,800 channels, 375k programmes, plus an M3U

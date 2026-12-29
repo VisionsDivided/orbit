@@ -72,15 +72,12 @@ import io.github.kmmarin.tvbro.ui.countFocus
 import io.github.kmmarin.tvbro.ui.focusTrap
 import io.github.kmmarin.tvbro.ui.orbit5.Avatar
 import io.github.kmmarin.tvbro.ui.orbit5.AvatarColors
-import io.github.kmmarin.tvbro.ui.orbit5.MeshColors
 import io.github.kmmarin.tvbro.ui.orbit5.NetImage
 import io.github.kmmarin.tvbro.ui.orbit5.O5
 import io.github.kmmarin.tvbro.ui.orbit5.O5Button
 import io.github.kmmarin.tvbro.ui.orbit5.O5Type
 import io.github.kmmarin.tvbro.ui.orbit5.OrbitCanvas
-import io.github.kmmarin.tvbro.ui.orbit5.mesh
 import io.github.kmmarin.tvbro.ui.orbit5.o5Focus
-import io.github.kmmarin.tvbro.ui.orbit5.vignette
 import io.github.kmmarin.tvbro.ui.safeFocus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -185,8 +182,7 @@ private fun ManageButton(fr: SafeFocus, onClick: () -> Unit) {
 /** Poster wall (16 %, turned -6°), the orbit mesh and the radial darkening. */
 @Composable
 private fun PickerBackground(posters: List<String>) {
-    Box(Modifier.fillMaxSize().mesh(MeshColors.Orbit))
-    Box(Modifier.fillMaxSize().vignette())
+    io.github.kmmarin.tvbro.ui.orbit5.CinematicBackdrop(null, Modifier.fillMaxSize())
     if (posters.isNotEmpty()) {
         Column(
             Modifier.offset((-40).dp, (-40).dp).requiredSize(2000.dp, 1160.dp).graphicsLayer { rotationZ = -6f; scaleX = 1.15f; scaleY = 1.15f; alpha = 0.16f },

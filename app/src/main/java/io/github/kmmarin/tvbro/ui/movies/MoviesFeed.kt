@@ -10,9 +10,11 @@ import androidx.lifecycle.viewModelScope
 import io.github.kmmarin.tvbro.AppModel
 import io.github.kmmarin.tvbro.data.SearchIndex
 import io.github.kmmarin.tvbro.data.SearchStore
+import io.github.kmmarin.tvbro.data.StartCache
 import io.github.kmmarin.tvbro.data.VodItem
 import io.github.kmmarin.tvbro.orbit.CatalogApi
 import io.github.kmmarin.tvbro.orbit.CatalogCollection
+import io.github.kmmarin.tvbro.orbit.CatalogFeed
 import io.github.kmmarin.tvbro.orbit.CatalogItem
 import io.github.kmmarin.tvbro.orbit.CatalogNext
 import io.github.kmmarin.tvbro.orbit.OrbitError
@@ -21,6 +23,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import java.util.WeakHashMap
 
 /**
@@ -215,17 +219,30 @@ class MoviesFeed(private val m: AppModel, private val api: CatalogApi = CatalogA
         k.recAt = now
         recJob?.cancel()
         recJob = m.viewModelScope.launch {
-            val feed = call { api.recommended(it, k.kind) }
-            if (feed != null) {
-                k.hero = feed.hero.map { Titles.of(it) }.onEach { remember(it) }
-                k.rows = feed.rows.map { r -> TitleRow(r.id, r.title, r.items.map { Titles.of(it) }.onEach { remember(it) }, landscape = r.id == "continue") }
-                    .filter { it.items.isNotEmpty() }
-            } else {
+            val app = m.getApplication<android.app.Application>()
+            val name = if (k.shows) StartCache.SHOWS else StartCache.MOVIES
+            // at start: the page as it was last time, until the fresh answer is here
+            val link = m.orbit.link
+            if (!k.recLoaded && link != null && noCatalogFor != link.session) withContext(Dispatchers.IO) {
+                StartCache.read(app, name, StartCache.owner(link))?.let { try { CatalogApi.feed(Json.parseToJsonElement(it).jsonObject, link.server) } catch (e: Exception) { null } }
+            }?.let { showRecommended(k, it); k.recLoaded = true }
+            val feed = call { l ->
+                val j = api.recommendedJson(l, k.kind)
+                CatalogApi.feed(j, l.server).also { if (m.orbit.link?.session == l.session) StartCache.write(app, name, StartCache.owner(l), j.toString()) }
+            }
+            if (feed != null) showRecommended(k, feed)
+            else {
                 k.hero = emptyList()
                 k.rows = localRows(k.shows)
             }
             k.recLoaded = true
         }
+    }
+
+    private fun showRecommended(k: KindState, feed: CatalogFeed) {
+        k.hero = feed.hero.map { Titles.of(it) }.onEach { remember(it) }
+        k.rows = feed.rows.map { r -> TitleRow(r.id, r.title, r.items.map { Titles.of(it) }.onEach { remember(it) }, landscape = r.id == "continue") }
+            .filter { it.items.isNotEmpty() }
     }
 
     /** Local Recommended: Continue watching, My list, recently added (newest provider ids), History. */
