@@ -12,14 +12,18 @@ import io.github.kmmarin.tvbro.data.Channel
 import io.github.kmmarin.tvbro.data.SearchIndex
 import io.github.kmmarin.tvbro.data.SearchStore
 import io.github.kmmarin.tvbro.data.SeriesRow
+import io.github.kmmarin.tvbro.data.StartCache
 import io.github.kmmarin.tvbro.data.VodItem
 import io.github.kmmarin.tvbro.orbit.CatalogApi
+import io.github.kmmarin.tvbro.orbit.CatalogFeed
 import io.github.kmmarin.tvbro.orbit.CatalogItem
 import io.github.kmmarin.tvbro.orbit.OrbitError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 
 /** One card on Home: a film or show (local or from the catalog), or a live channel. */
 @Immutable
@@ -69,36 +73,72 @@ class HomeFeed(private val m: AppModel, private val api: CatalogApi = CatalogApi
     private var job: Job? = null
     /** The server answered 404 for the catalog: do not ask again until the link changes. */
     private var noCatalogFor: String? = null
+    /** Whose page [rows] holds ([StartCache.owner], "" = not linked), null = nothing loaded yet. */
+    private var shownFor: String? = null
 
+    /**
+     * Loads Home when it is due: never loaded, another profile, [force], or a minute old. At start the page as it was
+     * last time comes first (from [StartCache], within a frame or two), then the server's fresh answer replaces it.
+     */
     fun refresh(force: Boolean = false) {
+        if (!m.orbit.loaded) return // the link is still being read: HomeSection asks again when it is there
+        val link = m.orbit.link
+        val who = link?.let { StartCache.owner(it) } ?: ""
         val now = System.currentTimeMillis()
-        if (!force && loaded && now - lastLoad < 60_000) return
+        if (!force && shownFor == who && (loaded || job?.isActive == true) && now - lastLoad < 60_000) return
         lastLoad = now
+        if (shownFor != who) { rows = emptyList(); hero = emptyList(); fromServer = false; loaded = false } // never another profile's page
+        shownFor = who
         job?.cancel()
         job = m.viewModelScope.launch {
-            val link = m.orbit.link
-            val server = if (link != null && noCatalogFor != link.session) {
-                try { withContext(Dispatchers.IO) { api.home(link) } }
-                catch (e: OrbitError) { if (e.code == 404) noCatalogFor = link.session; null }
+            val app = m.getApplication<android.app.Application>()
+            val ask = link != null && noCatalogFor != link.session
+            if (ask && !loaded) {
+                val kept = withContext(Dispatchers.IO) {
+                    StartCache.read(app, StartCache.HOME, who)?.let { try { CatalogApi.feed(Json.parseToJsonElement(it).jsonObject, link!!.server) } catch (e: Exception) { null } }
+                }
+                if (kept != null) showServer(kept)
+            }
+            val fresh = if (ask) {
+                try {
+                    withContext(Dispatchers.IO) {
+                        val j = api.homeJson(link!!)
+                        CatalogApi.feed(j, link.server).also { if (m.orbit.link?.session == link.session) StartCache.write(app, StartCache.HOME, who, j.toString()) }
+                    }
+                }
+                catch (e: OrbitError) { if (e.code == 404) noCatalogFor = link!!.session; null }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: Exception) { null }
             } else null
-            val r = if (server != null) {
-                fromServer = true
-                hero = server.hero.map { tileOf(it) }
-                // the live row goes after Continue watching and My list, as with local data
-                val list = server.rows.map { row -> HomeRow(row.id, row.title, row.items.map { tileOf(it) }, landscape = row.id == "continue") }
-                    .filter { it.tiles.isNotEmpty() }.toMutableList()
-                liveRow()?.let { list.add(list.indexOfFirst { it.id != "continue" && it.id != "mylist" }.let { i -> if (i < 0) list.size else i }, it) }
-                list
-            } else {
-                fromServer = false
-                hero = emptyList()
-                localRows()
+            if (fresh != null) showServer(fresh)
+            else {
+                val r = localRows()
+                fromServer = false; hero = emptyList()
+                rows = r; loaded = true
             }
-            rows = r; loaded = true
         }
     }
+
+    private fun showServer(f: CatalogFeed) {
+        val r = f.rows.map { row -> HomeRow(row.id, row.title, row.items.map { tileOf(it) }, landscape = row.id == "continue") }.filter { it.tiles.isNotEmpty() }
+        fromServer = true
+        hero = f.hero.map { tileOf(it) }
+        rows = withLive(r, liveRow()); loaded = true
+    }
+
+    /** The live row goes after Continue watching and My list, as with local data. */
+    private fun withLive(r: List<HomeRow>, live: HomeRow?): List<HomeRow> {
+        val l = r.filter { it.id != "live" }
+        if (live == null) return l
+        val at = l.indexOfFirst { it.id != "continue" && it.id != "mylist" }.let { if (it < 0) l.size else it }
+        return l.take(at) + live + l.drop(at)
+    }
+
+    /**
+     * Keeps the live row right while Home is open: the channels, the favourites and the guide arrive after the page
+     * (guide lookups answer from memory and load in the background), so the row is made again as each of them does.
+     */
+    suspend fun watchLive() = androidx.compose.runtime.snapshotFlow { if (loaded) liveRow() else null }.collect { if (loaded) rows = withLive(rows, it) }
 
     // ---- catalog items ----
     private fun tileOf(c: CatalogItem): Tile {
@@ -165,14 +205,7 @@ class HomeFeed(private val m: AppModel, private val api: CatalogApi = CatalogApi
 
     /** Newest titles of the stored catalogue: the provider's highest ids (the catalogue stores no "added" date). */
     private fun recentlyAdded(kind: Int, limit: Int = 30): List<VodItem> = try {
-        SearchStore.use(m.getApplication<android.app.Application>()) { db ->
-            val out = ArrayList<VodItem>()
-            db.query("SELECT k,src,xid,name,img,cat,rating,ext FROM item WHERE kind=? ORDER BY CAST(xid AS INTEGER) DESC LIMIT $limit", arrayOf(kind.toString())) { r ->
-                out += VodItem(r.str(0) ?: "", r.str(1) ?: "", if (kind == SearchIndex.SERIES) "series" else "movie", r.str(2) ?: "", r.str(3) ?: "",
-                    r.str(4), r.str(5) ?: "", r.str(6), r.str(7) ?: "")
-            }
-            out.filter { it.key.isNotEmpty() }
-        } ?: emptyList()
+        SearchStore.use(m.getApplication<android.app.Application>()) { it.recent(kind, limit) }?.filter { it.key.isNotEmpty() } ?: emptyList()
     } catch (e: Exception) { emptyList() }
 
     companion object {

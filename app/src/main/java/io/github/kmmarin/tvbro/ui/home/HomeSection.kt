@@ -80,8 +80,8 @@ private val RowsTop = 656.dp   // (676 in the mockup; 20 px up keeps the caption
 @Composable
 fun HomeSection(m: AppModel) {
     val feed = m.home
-    LaunchedEffect(m.orbit.link?.profile) { feed.refresh(force = true) }
-    LaunchedEffect(Unit) { feed.refresh() }
+    LaunchedEffect(m.orbit.loaded, m.orbit.link?.profile) { feed.refresh() }
+    LaunchedEffect(Unit) { feed.watchLive() }
     val rows = feed.rows
     // the catalog's hero titles, else the first titles of the rows
     val heroList = feed.hero

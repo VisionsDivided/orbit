@@ -54,6 +54,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean {
+        io.github.kmmarin.tvbro.ui.KeyHold.on(e) // (guide rows flying past during a held arrow are not loaded)
+        DebugHooks.key(e) // (debug builds: key to frame latency in the log; nothing in release builds)
         val k = e.keyCode
         if (k == android.view.KeyEvent.KEYCODE_BACK) {
             if (handleBack(e)) return true

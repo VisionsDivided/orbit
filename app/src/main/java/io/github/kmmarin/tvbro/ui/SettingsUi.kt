@@ -72,11 +72,10 @@ import io.github.kmmarin.tvbro.orbit.DiscoverStatus
 import io.github.kmmarin.tvbro.orbit.PickerStyle
 import io.github.kmmarin.tvbro.ui.orbit5.AvatarColors
 import io.github.kmmarin.tvbro.ui.orbit5.Avatar
-import io.github.kmmarin.tvbro.ui.orbit5.BackdropStill
+import io.github.kmmarin.tvbro.ui.orbit5.CinematicBackdrop
 import io.github.kmmarin.tvbro.ui.orbit5.ColorKeyLegend
 import io.github.kmmarin.tvbro.ui.orbit5.LegacyDensity
 import io.github.kmmarin.tvbro.ui.orbit5.LocalBaseDensity
-import io.github.kmmarin.tvbro.ui.orbit5.MeshColors
 import io.github.kmmarin.tvbro.ui.orbit5.O5
 import io.github.kmmarin.tvbro.ui.orbit5.O5Space
 import io.github.kmmarin.tvbro.ui.orbit5.O5Type
@@ -283,7 +282,7 @@ fun SettingsFrame(cat: Int, onCat: (Int) -> Unit, preview: (@Composable BoxScope
         return
     }
     Box(Modifier.fillMaxSize().testTag("settings")) {
-        BackdropStill(null, MeshColors.Orbit, Modifier.fillMaxSize(), dim = true)
+        CinematicBackdrop(null, Modifier.fillMaxSize(), dim = true)
         SubMenuRow(SettingsCategories, cat, onCat, Modifier.padding(top = O5Space.SubMenuTop))
         LazyColumn(
             Modifier.padding(start = O5Space.Side, top = O5Space.ContentUnderSubMenu - 10.dp).width(if (preview != null) 1060.dp else 1300.dp).fillMaxSize().focusGroup(),

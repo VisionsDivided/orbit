@@ -72,15 +72,12 @@ import io.github.kmmarin.tvbro.ui.countFocus
 import io.github.kmmarin.tvbro.ui.focusTrap
 import io.github.kmmarin.tvbro.ui.orbit5.Avatar
 import io.github.kmmarin.tvbro.ui.orbit5.AvatarColors
-import io.github.kmmarin.tvbro.ui.orbit5.MeshColors
 import io.github.kmmarin.tvbro.ui.orbit5.NetImage
 import io.github.kmmarin.tvbro.ui.orbit5.O5
 import io.github.kmmarin.tvbro.ui.orbit5.O5Button
 import io.github.kmmarin.tvbro.ui.orbit5.O5Type
 import io.github.kmmarin.tvbro.ui.orbit5.OrbitCanvas
-import io.github.kmmarin.tvbro.ui.orbit5.mesh
 import io.github.kmmarin.tvbro.ui.orbit5.o5Focus
-import io.github.kmmarin.tvbro.ui.orbit5.vignette
 import io.github.kmmarin.tvbro.ui.safeFocus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -185,8 +182,7 @@ private fun ManageButton(fr: SafeFocus, onClick: () -> Unit) {
 /** Poster wall (16 %, turned -6°), the orbit mesh and the radial darkening. */
 @Composable
 private fun PickerBackground(posters: List<String>) {
-    Box(Modifier.fillMaxSize().mesh(MeshColors.Orbit))
-    Box(Modifier.fillMaxSize().vignette())
+    io.github.kmmarin.tvbro.ui.orbit5.CinematicBackdrop(null, Modifier.fillMaxSize())
     if (posters.isNotEmpty()) {
         Column(
             Modifier.offset((-40).dp, (-40).dp).requiredSize(2000.dp, 1160.dp).graphicsLayer { rotationZ = -6f; scaleX = 1.15f; scaleY = 1.15f; alpha = 0.16f },
@@ -208,12 +204,9 @@ private fun PickerBackground(posters: List<String>) {
 /** Up to 24 posters of the stored catalogue for the wall, leaving out locked categories. */
 private fun wallPosters(m: AppModel): List<String> = try {
     io.github.kmmarin.tvbro.data.SearchStore.use(m.getApplication<android.app.Application>()) { db ->
-        val out = ArrayList<String>()
-        db.query("SELECT img,cat FROM item WHERE kind IN (1,2) AND img IS NOT NULL AND img != '' ORDER BY CAST(xid AS INTEGER) DESC LIMIT 80", emptyArray()) { r ->
-            val cat = r.str(1) ?: ""
-            if (cat !in m.prefs.locked || cat in m.unlocked) r.str(0)?.let { out += it }
-        }
-        out.distinct().take(24)
+        (db.recent(io.github.kmmarin.tvbro.data.SearchIndex.MOVIE, 80) + db.recent(io.github.kmmarin.tvbro.data.SearchIndex.SERIES, 80))
+            .filter { !it.poster.isNullOrEmpty() && (it.category !in m.prefs.locked || it.category in m.unlocked) }
+            .sortedByDescending { it.id.toLongOrNull() ?: 0L }.mapNotNull { it.poster }.distinct().take(24)
     } ?: emptyList()
 } catch (e: Exception) { emptyList() }
 

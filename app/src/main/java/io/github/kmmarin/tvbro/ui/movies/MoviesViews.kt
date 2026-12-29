@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
@@ -101,7 +102,7 @@ fun RecommendedView(
     Box(modifier.fillMaxSize().testTag("movies-recommended")) {
         Column(Modifier.padding(start = O5Space.Side, top = O5Space.HeroTopSection).widthIn(max = 1100.dp)) {
             Crossfade(hero, animationSpec = tween(600), label = "section-hero") { d -> if (d != null) SectionHeroText(d) }
-            Row(Modifier.padding(top = 28.dp).focusProperties { enter = { playFocus?.target() ?: androidx.compose.ui.focus.FocusRequester.Default } }.focusGroup(),
+            Row(Modifier.padding(top = 28.dp).then(if (hero == null && message == null) Modifier.alpha(0f) else Modifier) /* no lone buttons while loading */.focusProperties { enter = { playFocus?.target() ?: androidx.compose.ui.focus.FocusRequester.Default } }.focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                 O5Button(playLabel, icon = Icons.Filled.PlayArrow, primary = true, compact = true, focus = playFocus, onClick = onPlay)
                 O5Button("My list", icon = if (inList) Icons.Filled.Check else Icons.Filled.Add, compact = true, onClick = onMyList)

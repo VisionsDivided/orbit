@@ -228,7 +228,7 @@ fun rememberNow(): Long {
 }
 
 object Logos {
-    private val cache = object : LruCache<String, Bitmap>(12 * 1024) {
+    private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 1024 / 8).toInt().coerceIn(12 * 1024, 48 * 1024)) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024
     }
     private val gate = Semaphore(4)

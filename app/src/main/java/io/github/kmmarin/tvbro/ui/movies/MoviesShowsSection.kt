@@ -68,7 +68,8 @@ fun MoviesShowsSection(m: AppModel) {
 /** Loads what the page shows (TV and phone). */
 @Composable
 internal fun KindLoading(m: AppModel, feed: MoviesFeed, k: KindState, local: Boolean) {
-    LaunchedEffect(k.tab, local, k.recLoaded, k.browseLoaded, k.collLoaded) {
+    LaunchedEffect(k.tab, local, k.recLoaded, k.browseLoaded, k.collLoaded, m.orbit.loaded) {
+        if (!m.orbit.loaded) return@LaunchedEffect // the link is still being read
         when (k.tab) {
             SubTab.RECOMMENDED -> feed.refreshRecommended(k)
             SubTab.BROWSE -> if (!local && !k.browseLoaded && !k.loadingPage) feed.loadBrowse(k)
@@ -118,7 +119,7 @@ private fun KindPage(m: AppModel, feed: MoviesFeed, k: KindState, local: Boolean
         SubTab.BROWSE -> focused
         SubTab.COLLECTIONS -> if (k.openColl != null) focused else null
     }
-    val settled by produceState(subject, subject?.key) { delay(250); value = subject }
+    val settled by produceState(subject, subject?.key) { if (value != null) delay(250); value = subject }
     LaunchedEffect(settled?.key) { settled?.vod?.takeIf { !settled!!.media && (settled!!.backdrop == null || settled!!.year == null) }?.let { m.peekVod(it) } }
     val peek = m.peek?.takeIf { settled?.vod != null && m.focusVod?.key == settled?.key }
     val backdrop = when {
@@ -139,7 +140,7 @@ private fun KindPage(m: AppModel, feed: MoviesFeed, k: KindState, local: Boolean
     )
 
     Box(Modifier.fillMaxSize()) {
-        CinematicBackdrop(backdrop, Modifier.fillMaxSize())
+        CinematicBackdrop(backdrop, Modifier.fillMaxSize(), settleMs = 0) // [settled] has waited already
         when (k.tab) {
             SubTab.RECOMMENDED -> {
                 val hero = settled?.let { heroOf(it, if (inRows) eyebrow else if (heroList.isNotEmpty()) "Featured" else k.rows.firstOrNull()?.title ?: "", peek?.plot, peek?.year, VodFmt.runtime(peek?.duration)) }

@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
@@ -410,6 +411,7 @@ class AppModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** Screen (full screen / guide / settings), section, focused channel and settings page as they were; the last channel plays as before. */
+    private var startSection: Section? = null
     private fun restoreUi() {
         val p = store.lastUi.split('|')
         val scr = p.getOrNull(0)?.takeIf { it.isNotEmpty() }
@@ -421,6 +423,7 @@ class AppModel(private val app: Application) : AndroidViewModel(app) {
         if (last != null) current = last
         (p.getOrNull(2)?.takeIf { it.isNotEmpty() }?.let { k -> channels.firstOrNull { it.key == k } } ?: last)?.let { focusCh = it }
         if (screen != Screen.LIST) return // a phone link or a "play" intent already took over
+        if (section != startSection) return // already somewhere else by the time the channels were read: stay there
         when (sec) {
             Section.MOVIES -> openVod(false)
             Section.SHOWS -> openVod(true)
@@ -633,7 +636,7 @@ class AppModel(private val app: Application) : AndroidViewModel(app) {
         pinGate.waitSec().let { if (it > 0) { toast("Too many wrong PINs: wait $it s"); return } }
         prompt = PromptState("Enter PIN", "", true) { v ->
             when (val r = pinGate.check(prefs.pinHash, v)) {
-                is PinGate.Result.Ok -> then()
+                is PinGate.Result.Ok -> { if (Pins.needsRehash(prefs.pinHash)) savePrefs2(prefs.copy(pinHash = Pins.hash(v))); then() }
                 is PinGate.Result.Wrong -> toast(if (r.waitSec > 0) "Wrong PIN. Wait ${r.waitSec} s" else "Wrong PIN")
                 is PinGate.Result.Wait -> toast("Too many wrong PINs: wait ${r.sec} s")
             }
@@ -641,7 +644,7 @@ class AppModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun setPin() {
-        val doSet = { prompt = PromptState("New PIN (4 to 8 digits)", "", true) { v -> if (Pin.validFormat(v)) { savePrefs2(prefs.copy(pinHash = Pin.hash(v))); toast("PIN saved") } else toast("Use 4 to 8 digits") } }
+        val doSet = { prompt = PromptState("New PIN (4 to 8 digits)", "", true) { v -> if (Pin.validFormat(v)) { savePrefs2(prefs.copy(pinHash = Pins.hash(v))); toast("PIN saved") } else toast("Use 4 to 8 digits") } }
         if (prefs.pinHash.isEmpty()) doSet() else askPin(doSet)
     }
 
@@ -655,7 +658,7 @@ class AppModel(private val app: Application) : AndroidViewModel(app) {
         }
         if (prefs.pinHash.isEmpty()) {
             prompt = PromptState("Create a PIN first (4 to 8 digits)", "", true) { v ->
-                if (Pin.validFormat(v)) { savePrefs2(prefs.copy(pinHash = Pin.hash(v))); act() } else toast("Use 4 to 8 digits")
+                if (Pin.validFormat(v)) { savePrefs2(prefs.copy(pinHash = Pins.hash(v))); act() } else toast("Use 4 to 8 digits")
             }
         } else askPin(act)
     }
@@ -828,7 +831,7 @@ class AppModel(private val app: Application) : AndroidViewModel(app) {
     private fun startRec(r: Rec) {
         RecRepo.put(r)
         if (r.startMs <= System.currentTimeMillis() + 2000) {
-            try { app.startForegroundService(android.content.Intent(app, RecordingService::class.java).setAction("start").putExtra("id", r.id)) }
+            try { androidx.core.content.ContextCompat.startForegroundService(app, android.content.Intent(app, RecordingService::class.java).setAction("start").putExtra("id", r.id)) }
             catch (e: Exception) { toast("Could not start recording service") }
         } else RecRepo.schedule(app, r)
     }
@@ -1055,7 +1058,7 @@ class AppModel(private val app: Application) : AndroidViewModel(app) {
         val ext = url.substringBefore('?').substringAfterLast('.', "mp4").take(4).filter { it.isLetterOrDigit() }.ifEmpty { "mp4" }
         val base = RecRepo.newFile(dir, title, System.currentTimeMillis()).nameWithoutExtension
         DlRepo.put(Dl(UUID.randomUUID().toString().take(8), key, title, url, java.io.File(dir, "$base.$ext").path, cat = cat))
-        try { app.startForegroundService(dlIntent("dl")) } catch (e: Exception) { toast("Could not start the download service") }
+        try { androidx.core.content.ContextCompat.startForegroundService(app, dlIntent("dl")) } catch (e: Exception) { toast("Could not start the download service") }
         if (!quiet) toast("Download queued")
     }
 
@@ -1064,7 +1067,7 @@ class AppModel(private val app: Application) : AndroidViewModel(app) {
         queueDownload("e|${series.sourceId}|${e.id}", "${series.name} S%02dE%02d ${VodFmt.cleanTitle(series.name, e.title)}".format(e.season, e.num), urlFor(series, e), quiet, series.category)
     fun downloadSeason(series: VodItem, eps: List<Episode>) { eps.forEach { downloadEpisode(series, it, true) }; toast("Queued ${eps.size} episodes") }
     fun pauseDl(d: Dl) { DlRepo.put(d.copy(status = "paused", note = "")); app.startService(dlIntent("dlpause", d.id)) }
-    fun resumeDl(d: Dl) { DlRepo.put(d.copy(status = "queued", note = "")); try { app.startForegroundService(dlIntent("dl")) } catch (e: Exception) { } }
+    fun resumeDl(d: Dl) { DlRepo.put(d.copy(status = "queued", note = "")); try { androidx.core.content.ContextCompat.startForegroundService(app, dlIntent("dl")) } catch (e: Exception) { } }
     fun cancelDl(d: Dl) { app.startService(dlIntent("dlcancel", d.id)) }
     fun playLocal(d: Dl) {
         // a download of a locked category asks for the PIN (older downloads: the category of the stored title)
@@ -1114,7 +1117,7 @@ class AppModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             // stored catalogue (synced into search.db): categories and pages come from the database
             val kind = if (series) SearchIndex.SERIES else SearchIndex.MOVIE
-            val dbCats = SearchStore.use(app) { db -> if (SearchIndex.count(db, kind) > 0) SearchIndex.categories(db, kind) else null }
+            val dbCats = SearchStore.use(app) { db -> if (db.count(kind) > 0) db.categories(kind) else null }
             if (dbCats != null) {
                 catIndex = emptyMap(); vodFromDb = true
                 vodCatNames = dbCats; vodMsg = ""
@@ -1233,7 +1236,7 @@ class AppModel(private val app: Application) : AndroidViewModel(app) {
         val offset = vodItems.size
         vodJob = viewModelScope.launch(Dispatchers.IO) {
             try {
-                val page = SearchStore.use(app) { SearchIndex.page(it, kind, if (cat == VOD_ALL) null else cat, offset, VOD_PAGE) } ?: emptyList()
+                val page = SearchStore.use(app) { it.page(kind, if (cat == VOD_ALL) null else cat, offset, VOD_PAGE) } ?: emptyList()
                 if (vodCat == cat) {
                     vodItems = vodItems + page; vodHasMore = page.size == VOD_PAGE
                     if (vodItems.isEmpty()) vodMsg = "Nothing in this category."
@@ -1289,7 +1292,7 @@ class AppModel(private val app: Application) : AndroidViewModel(app) {
         val now = System.currentTimeMillis() / 1000
         val maxDays = sh.maxOfOrNull { if (it.catchup != null) it.catchupDays else 0 } ?: 0
         val pastFrom = now - shift - maxDays * 86400L
-        val r = SearchStore.use(app) { SearchIndex.search(it, q, pastFrom) }
+        val r = SearchStore.search(app, q, pastFrom)
         val fq = Fold.text(q)
         // renamed channels are matched in memory (the index holds provider names)
         val renamed = renamedKeys.mapNotNull { byKey[it] }.filter { Fold.rank(it.name, q) < 3 || Fold.text(it.name).contains(fq) }
@@ -1516,5 +1519,13 @@ class AppModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     // keep last: every property above is initialised by now
-    init { watchUiState(); DebugHooks.attach(this); attachOrbit() }
+    init {
+        // the section it was left on, in the first frame: Home, Movies and Discover do not need the channel list that
+        // restoreUi waits for
+        store.lastUi.split('|').getOrNull(1)?.let { s -> Section.values().firstOrNull { it.name == s } }?.let { section = it }
+        startSection = section
+        watchUiState(); DebugHooks.attach(this); attachOrbit()
+        // Home's page is fetched as soon as the link is read, also while "Who's watching?" is still up
+        viewModelScope.launch { androidx.compose.runtime.snapshotFlow { orbit.loaded }.first { it }; if (section == Section.HOME) home.refresh() }
+    }
 }

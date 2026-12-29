@@ -59,8 +59,8 @@ private val PhoneHeroTop = 296.dp
 @Composable
 fun PhoneHome(m: AppModel) {
     val feed = m.home
-    LaunchedEffect(m.orbit.link?.profile) { feed.refresh(force = true) }
-    LaunchedEffect(Unit) { feed.refresh() }
+    LaunchedEffect(m.orbit.loaded, m.orbit.link?.profile) { feed.refresh() }
+    LaunchedEffect(Unit) { feed.watchLive() }
     val rows = feed.rows
     val featured = remember(rows, feed.hero) { feed.hero.ifEmpty { rows.flatMap { it.tiles }.filter { it.channel == null }.distinctBy { it.key } }.take(6) }
     var idx by remember { mutableIntStateOf(0) }
