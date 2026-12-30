@@ -16,7 +16,7 @@ import { h, fmtTime, menu, toast } from './util.js';
 import { prefs, setPref } from './prefs.js';
 import { upNextDue, pickTrack, UPNEXT_COUNT } from './vodutil.js';
 import { contentBox } from './cropbars.js';
-import { hlsErrorText, errorText } from './mediautil.js';
+import { hlsErrorText, errorText, sessionGone } from './mediautil.js';
 import { createVodBar } from './vodbar.js';
 
 let cur = null;   // active session (see openPlayer)
@@ -163,7 +163,7 @@ export function openPlayer(opts) {
       ...(at != null ? { startSecs: at } : {}) });
     if (cur !== s) { api.mediaProgress(m.session, 0, 'stopped').catch(() => {}); return null; }
     endMedia();
-    s.mp = m; s.mpPlaying = false;
+    s.mp = m; s.mpPlaying = false; s.mpGone = false;
     if (m.durationSecs) opts.duration = m.durationSecs;
     if (opts.startAt == null) opts.startAt = m.resumeSecs && (!m.durationSecs || m.resumeSecs < m.durationSecs - 30) ? m.resumeSecs : 0;
     if (m.title) opts.title = m.title;
@@ -175,8 +175,23 @@ export function openPlayer(opts) {
   }
   function reportMedia(state, at, keepalive) {
     if (!s.mp) return;
-    api.mediaProgress(s.mp.session, at != null ? at : pos(), state, keepalive).catch(() => {});
+    const sess = s.mp.session;
+    api.mediaProgress(sess, at != null ? at : pos(), state, keepalive)
+      .catch((e) => { if (state !== 'stopped' && sessionGone(e.status) && s.mp && s.mp.session === sess) mediaRevive(); });
   }
+  /** The server ended this play session (nothing heard for 90 s: a paused tablet, a laptop asleep): a new one takes
+   *  over where the viewer is, at once when playing, else when they press play. Not more often than every 20 s. */
+  let revivedAt = 0;
+  function mediaRevive() {
+    if (cur !== s || errEl || !s.mp) return false;
+    if (Date.now() - revivedAt < 20000) return false;
+    if (video.paused && !video.ended && (video.readyState > 0 || document.visibilityState === 'hidden')) { s.mpGone = true; return true; }
+    revivedAt = Date.now(); s.mpGone = false;
+    s.mp = null;                                    // already over on the server: nothing to stop
+    retryMedia(pos());
+    return true;
+  }
+  video.addEventListener('play', () => { if (s.mpGone) { revivedAt = 0; mediaRevive(); } });
   /** The media server stops its transcode and keeps the position. */
   function endMedia(keepalive) {
     if (!s.mp) return;
@@ -194,6 +209,7 @@ export function openPlayer(opts) {
     api.mediaStopBeacon(sess, at);
   };
   const onVisibility = () => {
+    if (document.visibilityState === 'visible' && s.mp && s.mpPlaying) reportMedia(video.paused ? 'paused' : 'playing');   // still there? (else a new one)
     if (document.visibilityState === 'hidden' && s.mp && pendingSeek == null && video.currentTime > 0) reportMedia(video.paused ? 'paused' : 'playing', null, true);
   };
   const onPageShow = (ev) => {                      // back from the back-forward cache: a new play session
@@ -206,10 +222,12 @@ export function openPlayer(opts) {
   /** hls.js gave up (d: its fatal error data) or the browser's own player failed (no d): the server's words. */
   async function mediaFailed(d) {
     if (cur !== s || errEl) return;
+    if (d && sessionGone(d.response && d.response.code) && mediaRevive()) return;
     let msg = d ? hlsErrorText(d) : '';
     if (!d && s.mp) {                               // the browser's player says nothing: ask the server what it says
       try {
         const r = await fetch(s.mp.url, { credentials: 'same-origin' });
+        if (sessionGone(r.status) && mediaRevive()) return;
         if (!r.ok) msg = errorText(await r.text()) || `The server could not send this title (HTTP ${r.status}).`;
       } catch { msg = 'The home server did not answer.'; }
     }

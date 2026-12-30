@@ -231,6 +231,9 @@ def plex_routes(state, base_url):
         ("GET", "/:/scrobble"): server(lambda q: ok(b"", "text/plain")),
         ("GET", "/:/unscrobble"): server(lambda q: ok(b"", "text/plain")),
         ("GET", "/library/metadata/10/thumb/1"): server(lambda q: ok(JPEG, "image/jpeg")),
+        ("GET", "/photo/:/transcode"): server(lambda q: ok(b"<html>", "text/html") if "23" in str(q["query"].get("url"))
+                                              else ok(JPEG + b"small", "image/jpeg")),
+        ("GET", "/library/metadata/23/thumb/1"): server(lambda q: ok(JPEG, "image/jpeg")),
     }
     for k, d in PX_ALL.items():
         r[("GET", f"/library/metadata/{k}")] = server(lambda q, d=d: mc([d]))
@@ -485,7 +488,16 @@ class Media(unittest.TestCase):
         self.assertEqual(self.seen(self.px, "GET", "/:/scrobble")[-1]["query"], {"key": "23", "identifier": "com.plexapp.plugins.library"})
         self.assertEqual(self.seen(self.px, "GET", "/:/unscrobble")[-1]["query"]["key"], "22")
         code, rep = self.call("GET", "/v1/media/image", self.alex, conn=cid, path=f["poster"].split("path=", 1)[1].replace("%2F", "/"))
-        self.assertEqual((code, rep.raw), (200, JPEG))
+        self.assertEqual((code, rep.raw), (200, JPEG + b"small"), "resized by Plex, not the original")
+        q = self.seen(self.px, "GET", "/photo/:/transcode")[-1]["query"]
+        self.assertEqual((q["url"], q["width"], q["upscale"]), ("/library/metadata/10/thumb/1", "640", "0"))
+        self.call("GET", "/v1/media/image", self.alex, conn=cid, path="/library/metadata/10/art/1")
+        self.assertEqual(self.seen(self.px, "GET", "/photo/:/transcode")[-1]["query"]["width"], "1280")
+        code, rep = self.call("GET", "/v1/media/image", self.alex, conn=cid, path="/library/metadata/23/thumb/1")
+        self.assertEqual((code, rep.raw), (200, JPEG), "a picture Plex cannot resize: the original")
+        n = len(self.seen(self.px, "GET", "/photo/:/transcode"))
+        code, _ = self.call("GET", "/v1/media/image", self.alex, conn=cid, path="/photo/:/transcode?url=http://evil.example.com/x")
+        self.assertEqual((code, len(self.seen(self.px, "GET", "/photo/:/transcode"))), (400, n), "only artwork paths")
 
     def test_plex_connection_order(self):
         order = PLEX.Plex.candidates([

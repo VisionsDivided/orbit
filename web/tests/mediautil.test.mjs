@@ -1,7 +1,7 @@
 // Copyright 2026 The Orbit authors. SPDX-License-Identifier: Apache-2.0
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resumable, epCode, sortSeasons, sortEpisodes, mediaRef, stopBody, sendStop, hlsErrorText, errorText } from '../frontend/js/mediautil.js';
+import { resumable, epCode, sortSeasons, sortEpisodes, mediaRef, stopBody, sendStop, hlsErrorText, errorText, sessionGone } from '../frontend/js/mediautil.js';
 
 test('resumable: past 30 s, before the last 30 s, not watched', () => {
   assert.equal(resumable(null), false);
@@ -63,4 +63,9 @@ test('hlsErrorText: the server\'s own words, else a plain fallback', () => {
   assert.equal(hlsErrorText({ type: 'mediaError' }), 'This browser could not play the title.');
   assert.equal(hlsErrorText(null), 'The home server did not answer.');
   assert.equal(errorText('{"error": 5}'), '');
+});
+
+test('sessionGone: only the answers that mean the server ended the session', () => {
+  assert.equal(sessionGone(404), true);
+  for (const s of [undefined, 0, 401, 403, 502]) assert.equal(sessionGone(s), false);
 });

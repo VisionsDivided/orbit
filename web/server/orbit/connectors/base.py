@@ -474,7 +474,10 @@ class Connector:
 
     def image(self, path: str) -> tuple:
         """(bytes, content type) of an artwork path, fetched with the token; images only, capped."""
-        p = safe_path(path, self.IMAGE_PREFIXES)
+        return self._image(safe_path(path, self.IMAGE_PREFIXES))
+
+    def _image(self, p: str) -> tuple:
+        """The picture at [p], a path this server built or checked."""
         _, ctype, data = self.http.raw("GET", self.base + p, self.auth_headers(), limit=IMAGE_LIMIT)
         ct = ctype.split(";", 1)[0].strip().lower()
         if ct not in IMAGE_TYPES:

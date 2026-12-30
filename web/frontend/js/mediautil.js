@@ -54,6 +54,9 @@ export function sendStop(session, positionSecs, env) {
   return null;
 }
 
+/** An answer that means the play session is over on the server (it ends one that was silent for 90 s). */
+export const sessionGone = (status) => status === 404 || status === 410;
+
 /** The server's error text of a failed relay request ({"error": "..."}), from an hls.js fatal error's data
  *  (networkDetails: the XMLHttpRequest it used; response.code: the HTTP status). */
 export function hlsErrorText(d) {

@@ -19,7 +19,7 @@ from typing import Optional
 from tvbro_server import quality as Q
 
 from .base import (DEVICE_NAME, LIST_KINDS, PAGE, PRODUCT, STATES, VERSION, Connector, ConnectorError, Http, Linked,
-                   colors, direct_ok, item, normalize_base_url, safe_id, ticks)
+                   colors, direct_ok, item, normalize_base_url, safe_id, safe_path, ticks)
 
 PLEX_TV = "https://plex.tv"            # tests point this at a mock
 LINK_URL = "https://plex.tv/link"
@@ -106,6 +106,18 @@ class Plex(Connector):
     kind = "plex"
     label = "Plex"
     IMAGE_PREFIXES = ("/library/metadata/",)
+    # Plex hands out originals (0.7 MB as a rule, up to 5 MB and more): its own resizer makes them the size a screen
+    # shows, within these bounds, never larger than the original. Backdrops / posters and episode stills.
+    IMAGE_ART, IMAGE_THUMB = (1280, 720), (640, 720)
+
+    def image(self, path: str) -> tuple:
+        p = safe_path(path, self.IMAGE_PREFIXES)
+        w, h = self.IMAGE_ART if "/art/" in p else self.IMAGE_THUMB
+        try:
+            return self._image("/photo/:/transcode?" + urllib.parse.urlencode(
+                {"width": w, "height": h, "minSize": 0, "upscale": 0, "url": p}))
+        except ConnectorError:
+            return self._image(p)            # a server that cannot resize it: the original
 
     # ---- sign-in ----
     @classmethod
