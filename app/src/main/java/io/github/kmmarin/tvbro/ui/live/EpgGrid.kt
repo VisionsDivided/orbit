@@ -30,6 +30,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -145,6 +147,9 @@ fun EpgGrid(
     metrics: EpgMetrics = EpgMetrics(),
     emptyText: String = "No channels in this group.",
 ) {
+    // worked out once for the grid: it searches the whole group
+    val targetNow by rememberUpdatedState(targetKey)
+    val target = remember { derivedStateOf { targetNow() } }
     val numW = remember(channels) { numberWidth(channels.maxOfOrNull { it.number } ?: 0) }
     BoxWithConstraints(modifier) {
         val dpm = ((maxWidth - metrics.labelW).value / GuideLayout.WINDOW_MIN).coerceAtLeast(0.1f)
@@ -153,7 +158,7 @@ fun EpgGrid(
             if (channels.isEmpty()) Text(emptyText, style = LiveStyle.Small, modifier = Modifier.padding(start = 12.dp, top = 24.dp))
             LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState) {
                 itemsIndexed(channels) { i, ch ->
-                    EpgRow(ch, i == 0, programmes, now, win, dpm, metrics, numW, targetKey, chFocus, nowFocus, actions)
+                    EpgRow(ch, i == 0, programmes, now, win, dpm, metrics, numW, target, chFocus, nowFocus, actions)
                 }
             }
         }
@@ -188,9 +193,9 @@ private fun Ruler(win: EpgWindow, metrics: EpgMetrics, dpm: Float) {
 @Composable
 private fun EpgRow(
     ch: Channel, first: Boolean, programmes: (Channel) -> Array<Programme>, now: Long, win: EpgWindow, dpm: Float, metrics: EpgMetrics, numW: Dp,
-    targetKey: () -> String?, chFocus: SafeFocus, nowFocus: NowFocus, actions: EpgActions,
+    target: State<String?>, chFocus: SafeFocus, nowFocus: NowFocus, actions: EpgActions,
 ) {
-    val isTarget by remember(ch.key) { derivedStateOf { targetKey() == ch.key } }
+    val isTarget by remember(ch.key) { derivedStateOf { target.value == ch.key } }
     val nowFr = remember { SafeFocus() }
     // this row's channel name: where Left from the first block in the window goes (never into the past)
     val labelFr = remember { FocusRequester() }

@@ -19,3 +19,14 @@ What mattered:
   `adb shell cmd package compile -m speed -f io.github.visionsdivided.orbit`.
 - **StartCache** keeps the last Home, Movies and Shows pages, so a start does not wait for the server.
 - The debug build takes about four times as long to its first frame (1.3 s against 0.34 s): never judge speed with it.
+- **Accessibility services.** Any of them, even a launcher's that only watches the Home button, made Compose describe the
+  whole screen after every change: about 40 % of the guide's work. `ScreenReaders` leaves the screen undescribed unless a
+  service can read it (TalkBack and the like still get everything).
+
+Live TV guide, same evening and TV, the same arrow presses (few frames each, so read these as rough):
+
+| Janky frames | Before | After, second pass |
+|---|---|---|
+| Down the channel names | 48 % | 12 % |
+| Up and down the programmes | 67 % | 15 % |
+| Forward in time (every row changes) | 75 % | 44 % |

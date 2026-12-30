@@ -28,9 +28,11 @@ object TimeFmt {
     fun time(sec: Long, h24: Boolean = use24(), tz: TimeZone = TimeZone.getDefault()): String {
         val c = Calendar.getInstance(tz).apply { timeInMillis = sec * 1000 }
         val h = c.get(Calendar.HOUR_OF_DAY); val mi = c.get(Calendar.MINUTE)
-        if (h24) return "%02d:%02d".format(h, mi)
+        // (put together by hand: the guide shows some fifty times per screen, and format() is slow)
+        val mm = if (mi < 10) "0$mi" else "$mi"
+        if (h24) return if (h < 10) "0$h:$mm" else "$h:$mm"
         val h12 = if (h % 12 == 0) 12 else h % 12
-        return "%d:%02d %s".format(h12, mi, if (h < 12) "AM" else "PM")
+        return "$h12:$mm ${if (h < 12) "AM" else "PM"}"
     }
 
     /** "Wed 11 Nov 4:30 PM" (or with [dayPattern]) for epoch milliseconds. */

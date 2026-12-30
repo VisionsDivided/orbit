@@ -137,7 +137,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                Box(Modifier.fillMaxSize().background(Bg)) {
+                Box(io.github.kmmarin.tvbro.ui.rememberScreenDescription().fillMaxSize().background(Bg)) {
                     // Orbit "Who's watching?" at start: the app waits behind it (nothing plays until a profile is chosen)
                     val waitForProfile = m.profiles.showing && m.profiles.atStart
                     if (!waitForProfile) {
