@@ -6,7 +6,7 @@
 # address (it believes X-Forwarded-For only from ORBIT_TRUSTED_PROXIES, default loopback) for its throttling. Runs as uid 1000, no root.
 # Build from the repository root:  docker build -f infra/docker/Dockerfile --build-arg ORBIT_VERSION=$(git rev-parse --short HEAD) .
 
-FROM python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90
+FROM python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
 
 ARG ORBIT_VERSION=dev
 # the browser players, pinned by SHA-256 (same pins as web/deploy/lxc_common.sh); never fetched at runtime
