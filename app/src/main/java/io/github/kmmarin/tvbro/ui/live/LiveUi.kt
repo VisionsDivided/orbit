@@ -86,7 +86,7 @@ fun ChannelTile(logo: String?, name: String, size: Dp, modifier: Modifier = Modi
     val shape = RoundedCornerShape(size * 0.22f)
     val b = bmp
     if (b != null) {
-        Box(modifier.size(size).clip(shape).background(Color(0x14FFFFFF)).border(1.dp, Color(0x2EFFFFFF), shape), contentAlignment = Alignment.Center) {
+        Box(modifier.size(size).clip(shape).background(Color(0xFF191A20)).border(1.dp, Color(0x2EFFFFFF), shape), contentAlignment = Alignment.Center) {
             Image(b.asImageBitmap(), null, Modifier.size(size).padding(size * 0.1f), contentScale = ContentScale.Fit)
         }
     } else {

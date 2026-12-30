@@ -564,6 +564,12 @@ private fun MediaDetail(m: AppModel, item: VodItem, known: Title?) {
     }
     val playFocus = remember { SafeFocus() }
     LaunchedEffect(item.key) { repeat(10) { delay(100); if (playFocus.request()) return@LaunchedEffect } }
+    // the episode Play would start comes into view, as on an IPTV show's page
+    val rowState = rememberLazyListState()
+    LaunchedEffect(target?.id, eps.firstOrNull()?.id) {
+        val n = eps.indexOfFirst { it.id == target?.id }
+        if (n > 0) rowState.scrollToItem(n)
+    }
     Box(Modifier.fillMaxSize()) {
         DetailBackdrop(BackdropSpec(i?.backdrop ?: known?.backdrop ?: item.poster, known?.colors))
         DetailView(
@@ -571,7 +577,7 @@ private fun MediaDetail(m: AppModel, item: VodItem, known: Title?) {
             episodes = cards,
             onEp = { c -> if (src == null) m.toast("This title's source is not on this TV") else MediaPlayback.play(m, conn, c.key, src, episode = true) },
             onEpLong = { c -> eps.firstOrNull { it.id == c.key }?.let { epMenu(it) } },
-            epFocusKey = target?.id, playFocus = playFocus,
+            epFocusKey = target?.id, playFocus = playFocus, rowState = rowState,
             onBack = { m.screen = Screen.LIST },
             watched = if (src != null) DetailButton(if (i?.watched == true) "Unwatched" else "Watched", Icons.Filled.Check) { mediaWatched(m, title, !(i?.watched ?: false)) } else null,
         )
